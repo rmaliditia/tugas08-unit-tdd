@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { submitEnrollment } from "../src/submitEnrollment.js";
+import { createFakePorts } from "./helpers/createFakePorts.js";
 
 test("UT07 - Panjang key 15 ditolak dengan INVALID_KEY tanpa mutasi", () => {
   // CLUE 1: Buat string sepanjang 15 karakter, misalnya memakai 'a'.repeat(15)
@@ -22,4 +23,33 @@ test("UT07 - Panjang key 15 ditolak dengan INVALID_KEY tanpa mutasi", () => {
   // CLUE 3: Gunakan assert.equal(...) untuk mengecek bahwa hasil.code bernilai 'INVALID_KEY'
   /* isi di sini */
   assert.equal(hasil?.code, "INVALID_KEY");
+});
+
+test("UT01 - Key baru, kursi ada, satu enrollment berhasil", () => {
+  // CLUE 1: Siapkan fixture bersih dari createFakePorts dengan 1 kursi awal
+  const fake = createFakePorts({
+    initialSeats: 1,
+  }); /* panggil createFakePorts({ initialSeats: 1 }) */
+
+  // CLUE 2: Panggil submitEnrollment dengan key valid 16 karakter ('abcdefghijklmnop')
+  // dan masukkan fake.ports sebagai parameter kedua
+  const hasil = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: "abcdefghijklmnop",
+    },
+    fake.ports,
+  );
+
+  // CLUE 3: Cek 4 hal ini:
+  // - hasil?.code harus 'OK'
+  // - hasil?.enrollmentId harus 'ENR-1'
+  // - sisa kursi (fake.getSeatsLeft()) harus berkurang menjadi 0
+  // - jumlah data enrollment (fake.getEnrollments().length) harus 1
+  assert.equal(hasil?.code, "OK");
+  assert.equal(hasil?.enrollmentId, "ENR-1");
+  assert.equal(fake.getSeatsLeft(), 0);
+  assert.equal(fake.getEnrollments().length, 1);
 });
