@@ -123,3 +123,75 @@ test("UT03 - Key sama dengan payload berbeda ditolak dengan IDEMPOTENCY_CONFLICT
   assert.equal(fake.getSeatsLeft(), 1);
   assert.equal(fake.getEnrollments().length, 1);
 });
+
+test("UT04 - Kelas penuh ditolak dengan CLASS_FULL tanpa menyimpan enrollment", () => {
+  // CLUE 1: Siapkan fake ports dengan kursi awal 0 (penuh)
+  const fake = createFakePorts({ initialSeats: 0 });
+
+  const hasil = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: "abcdefghijklmnop",
+    },
+    fake.ports,
+  );
+
+  // CLUE 2: Pastikan hasil?.code adalah 'CLASS_FULL', kursi tetap 0, dan enrollmentSave tidak dipanggil
+  assert.equal(hasil?.code, "CLASS_FULL");
+  assert.equal(fake.getSeatsLeft(), 0);
+  assert.equal(fake.calls.enrollmentSave, 0);
+});
+
+test("UT05 - Gagal simpan mengembalikan SAVE_FAILED dan me-rollback kursi", () => {
+  // CLUE 1: Siapkan fake ports dengan 1 kursi awal dan simulasi gagal simpan (failOnSave: true)
+  const fake = createFakePorts({ initialSeats: 1, failOnSave: true });
+
+  const hasil = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: "abcdefghijklmnop",
+    },
+    fake.ports,
+  );
+
+  // CLUE 2: Pastikan hasil?.code adalah 'SAVE_FAILED', kursi kembali jadi 1 (rollback),
+  // seatRelease dipanggil 1 kali, dan data enrollment tetap kosong
+  assert.equal(hasil?.code, "SAVE_FAILED");
+  assert.equal(fake.getSeatsLeft(), 1);
+  assert.equal(fake.calls.seatRelease, 1);
+  assert.equal(fake.getEnrollments().length, 0);
+});
+
+test("UT06 - Request duplikat saat transaksi masih pending ditolak dengan IN_PROGRESS", () => {
+  const fake = createFakePorts({ initialSeats: 2 });
+  const payload = {
+    studentId: "MHS001",
+    classId: "KLS001",
+    term: "2026-GANJIL",
+    idempotencyKey: "abcdefghijklmnop",
+  };
+
+  // CLUE 1: Simulasikan transaksi pertama masih berstatus 'pending' (sedang berjalan)
+  const fingerprint = JSON.stringify({
+    studentId: payload.studentId,
+    classId: payload.classId,
+    term: payload.term,
+  });
+  fake.ports.idempotency.reserve(
+    "MHS001:2026-GANJIL",
+    payload.idempotencyKey,
+    fingerprint,
+  );
+
+  // CLUE 2: Kirim request kedua dengan key dan payload sama saat status masih pending
+  const hasil = submitEnrollment(payload, fake.ports);
+
+  // CLUE 3: Pastikan hasil?.code adalah 'IN_PROGRESS' dan tidak ada kursi yang dipesan ulang
+  assert.equal(hasil?.code, "IN_PROGRESS");
+  assert.equal(fake.getSeatsLeft(), 2);
+  assert.equal(fake.calls.seatTryReserve, 0);
+});
