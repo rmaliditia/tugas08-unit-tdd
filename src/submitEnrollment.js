@@ -18,12 +18,17 @@ export function submitEnrollment(
   const fingerprint = createFingerprint({ studentId, classId, term });
 
   const existing = ports.idempotency.find(scope, idempotencyKey);
-  if (
-    existing &&
-    existing.status === "completed" &&
-    existing.fingerprint === fingerprint
-  ) {
-    return existing.result;
+
+  // CLUE 1: Jika existing ditemukan di penyimpanan idempotency:
+  // - Cek dulu apakah fingerprint-nya BERBEDA (!==). Jika beda, tolak dengan { code: 'IDEMPOTENCY_CONFLICT' }
+  // - Jika statusnya 'completed' (dan fingerprint pasti sama), kembalikan existing.result
+  if (existing) {
+    if (existing.fingerprint !== fingerprint) {
+      return { code: "IDEMPOTENCY_CONFLICT" };
+    }
+    if (existing.status === "completed") {
+      return existing.result;
+    }
   }
 
   const claim = ports.idempotency.reserve(scope, idempotencyKey, fingerprint);
