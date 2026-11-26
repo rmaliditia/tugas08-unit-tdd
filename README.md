@@ -1,6 +1,6 @@
 # Tugas 08 — Unit Testing & TDD (Idempotent KRS Enrollment)
 
-Implementasi logika pendaftaran kelas (*enrollment*) KRS yang bersifat **idempoten** menggunakan Node.js (ESM) dan *built-in test runner* (`node:test` & `node:assert/strict`) dengan pendekatan **Test-Driven Development (Red–Green–Refactor)**.
+Implementasi logika pendaftaran kelas (_enrollment_) KRS yang bersifat **idempoten** menggunakan Node.js (ESM) dan _built-in test runner_ (`node:test` & `node:assert/strict`) dengan pendekatan **Test-Driven Development (Red–Green–Refactor)**.
 
 ## Struktur Proyek
 
@@ -14,3 +14,4 @@ tugas08-unit-tdd/
 │   └── submitEnrollment.test.js   # 12 skenario pengujian unit (UT01–UT12)
 ├── package.json
 └── README.md
+```
