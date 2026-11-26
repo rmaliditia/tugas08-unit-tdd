@@ -195,3 +195,149 @@ test("UT06 - Request duplikat saat transaksi masih pending ditolak dengan IN_PRO
   assert.equal(fake.getSeatsLeft(), 2);
   assert.equal(fake.calls.seatTryReserve, 0);
 });
+
+test("UT08 - Panjang key 65 (melebihi batas) ditolak dengan INVALID_KEY tanpa mutasi", () => {
+  const fake = createFakePorts({ initialSeats: 1 });
+
+  // CLUE 1: Buat string sepanjang 65 karakter (batas maksimal adalah 64)
+  const keyKepanjangan = "a".repeat(65);
+
+  const hasil = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: keyKepanjangan,
+    },
+    fake.ports,
+  );
+
+  // CLUE 2: Pastikan ditolak dengan INVALID_KEY dan tidak memanggil seatTryReserve maupun enrollmentSave
+  assert.equal(hasil?.code, "INVALID_KEY");
+  assert.equal(fake.calls.seatTryReserve, 0);
+  assert.equal(fake.calls.enrollmentSave, 0);
+});
+
+test("UT09 - Batas inklusif panjang key 16 dan 64 karakter diterima (OK)", () => {
+  const fake = createFakePorts({ initialSeats: 2 });
+
+  // CLUE 1: Uji batas bawah inklusif (tepat 16 karakter)
+  const hasil16 = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: "a".repeat(16),
+    },
+    fake.ports,
+  );
+
+  // CLUE 2: Uji batas atas inklusif (tepat 64 karakter)
+  const hasil64 = submitEnrollment(
+    {
+      studentId: "MHS002",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: "b".repeat(64),
+    },
+    fake.ports,
+  );
+
+  assert.equal(hasil16?.code, "OK");
+  assert.equal(hasil64?.code, "OK");
+  assert.equal(fake.getSeatsLeft(), 0);
+});
+
+test("UT10 - Key bukan string (null atau number) ditolak dengan INVALID_KEY tanpa mutasi", () => {
+  const fake = createFakePorts({ initialSeats: 1 });
+
+  // CLUE 1: Uji idempotencyKey bernilai null dan angka 16 digit
+  const hasilNull = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: null,
+    },
+    fake.ports,
+  );
+
+  const hasilAngka = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: 1234567890123456,
+    },
+    fake.ports,
+  );
+
+  // CLUE 2: Keduanya wajib ditolak dengan INVALID_KEY tanpa menyentuh port kursi
+  assert.equal(hasilNull?.code, "INVALID_KEY");
+  assert.equal(hasilAngka?.code, "INVALID_KEY");
+  assert.equal(fake.calls.seatTryReserve, 0);
+});
+
+test("UT11 - Key sama dipakai mahasiswa berbeda (scope terpisah) tetap berhasil", () => {
+  const fake = createFakePorts({ initialSeats: 2 });
+  const sharedKey = "shared-key-16-chars";
+
+  // CLUE 1: MHS001 mendaftar menggunakan sharedKey
+  const hasilMhs1 = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: sharedKey,
+    },
+    fake.ports,
+  );
+
+  // CLUE 2: MHS002 mendaftar menggunakan sharedKey yang sama (scope berbeda karena studentId beda)
+  const hasilMhs2 = submitEnrollment(
+    {
+      studentId: "MHS002",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: sharedKey,
+    },
+    fake.ports,
+  );
+
+  assert.equal(hasilMhs1?.code, "OK");
+  assert.equal(hasilMhs1?.enrollmentId, "ENR-1");
+  assert.equal(hasilMhs2?.code, "OK");
+  assert.equal(hasilMhs2?.enrollmentId, "ENR-2");
+  assert.equal(fake.getSeatsLeft(), 0);
+});
+
+test("UT12 - Replay dengan urutan properti objek berbeda tetap dianggap payload sama", () => {
+  const fake = createFakePorts({ initialSeats: 2 });
+
+  // CLUE 1: Request pertama dengan urutan properti standar
+  const hasil1 = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: "abcdefghijklmnop",
+    },
+    fake.ports,
+  );
+
+  // CLUE 2: Request kedua dengan nilai sama persis tetapi urutan properti objek diacak
+  const hasil2 = submitEnrollment(
+    {
+      term: "2026-GANJIL",
+      idempotencyKey: "abcdefghijklmnop",
+      classId: "KLS001",
+      studentId: "MHS001",
+    },
+    fake.ports,
+  );
+
+  // CLUE 3: Harus dianggap replay sah (OK, ENR-1), bukan IDEMPOTENCY_CONFLICT
+  assert.equal(hasil2?.code, "OK");
+  assert.equal(hasil2?.enrollmentId, hasil1.enrollmentId);
+  assert.equal(fake.calls.enrollmentSave, 1);
+});
