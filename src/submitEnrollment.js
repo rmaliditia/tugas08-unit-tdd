@@ -1,23 +1,23 @@
+function isValidKey(key) {
+  return typeof key === "string" && key.length >= 16 && key.length <= 64;
+}
+
+function createFingerprint({ studentId, classId, term }) {
+  return JSON.stringify({ studentId, classId, term });
+}
+
 export function submitEnrollment(
   { studentId, classId, term, idempotencyKey },
   ports,
 ) {
-  if (
-    typeof idempotencyKey !== "string" ||
-    idempotencyKey.length < 16 ||
-    idempotencyKey.length > 64
-  ) {
+  if (!isValidKey(idempotencyKey)) {
     return { code: "INVALID_KEY" };
   }
 
   const scope = `${studentId}:${term}`;
-  const fingerprint = JSON.stringify({ studentId, classId, term });
+  const fingerprint = createFingerprint({ studentId, classId, term });
 
-  // CLUE 1: Cek apakah key sudah pernah dipakai lewat ports.idempotency.find(scope, idempotencyKey)
   const existing = ports.idempotency.find(scope, idempotencyKey);
-
-  // CLUE 2: Jika existing ada, statusnya 'completed', DAN existing.fingerprint === fingerprint,
-  // langsung kembalikan existing.result tanpa memesan kursi lagi
   if (
     existing &&
     existing.status === "completed" &&
