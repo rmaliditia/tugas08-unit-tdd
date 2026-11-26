@@ -53,3 +53,40 @@ test("UT01 - Key baru, kursi ada, satu enrollment berhasil", () => {
   assert.equal(fake.getSeatsLeft(), 0);
   assert.equal(fake.getEnrollments().length, 1);
 });
+
+// --------------- //
+
+test("UT02 - Replay key dan payload sama mengembalikan hasil pertama tanpa efek tambahan", () => {
+  // Siapkan 2 kursi supaya terlihat kalau panggilan kedua kebablasan mengambil kursi lagi
+  const fake = createFakePorts({ initialSeats: 2 });
+
+  const payload = {
+    studentId: "MHS001",
+    classId: "KLS001",
+    term: "2026-GANJIL",
+    idempotencyKey: "abcdefghijklmnop",
+  };
+
+  // CLUE 1: Panggil submitEnrollment pertama kali dan simpan ke variabel hasil1
+  const hasil1 = submitEnrollment(payload, fake.ports);
+
+  // CLUE 2: Panggil submitEnrollment kedua kali dengan payload & fake.ports yang sama, simpan ke hasil2
+  const hasil2 = submitEnrollment(payload, fake.ports);
+
+  // CLUE 3: Lengkapi assertion untuk memastikan tidak ada efek ganda pada panggilan kedua:
+  assert.equal(hasil2?.code, "OK");
+  assert.equal(hasil2?.enrollmentId, hasil1.enrollmentId); // Harus tetap 'ENR-1', bukan 'ENR-2'
+  assert.equal(fake.getSeatsLeft(), 1 /* sisa kursi harus tetap berapa? */);
+  assert.equal(
+    fake.getEnrollments().length,
+    1 /* jumlah enrollment harus tetap berapa? */,
+  );
+  assert.equal(
+    fake.calls.seatTryReserve,
+    1 /* fungsi pesan kursi harus dipanggil berapa kali? */,
+  );
+  assert.equal(
+    fake.calls.enrollmentSave,
+    1 /* fungsi simpan enrollment harus dipanggil berapa kali? */,
+  );
+});
