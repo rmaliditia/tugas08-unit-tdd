@@ -90,3 +90,36 @@ test("UT02 - Replay key dan payload sama mengembalikan hasil pertama tanpa efek 
     1 /* fungsi simpan enrollment harus dipanggil berapa kali? */,
   );
 });
+
+test("UT03 - Key sama dengan payload berbeda ditolak dengan IDEMPOTENCY_CONFLICT", () => {
+  const fake = createFakePorts({ initialSeats: 2 });
+
+  // Pendaftaran pertama ke KLS001 (berhasil)
+  submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS001",
+      term: "2026-GANJIL",
+      idempotencyKey: "abcdefghijklmnop",
+    },
+    fake.ports,
+  );
+
+  // CLUE 1: Panggil submitEnrollment lagi dengan idempotencyKey sama ('abcdefghijklmnop'),
+  // tetapi ubah classId menjadi 'KLS002', lalu simpan ke variabel hasilKonflik
+  const hasilKonflik = submitEnrollment(
+    {
+      studentId: "MHS001",
+      classId: "KLS002",
+      term: "2026-GANJIL",
+      idempotencyKey: "abcdefghijklmnop",
+    },
+    fake.ports,
+  );
+
+  // CLUE 2: Pastikan hasilKonflik?.code bernilai 'IDEMPOTENCY_CONFLICT',
+  // sisa kursi tetap 1, dan jumlah enrollment tetap 1
+  assert.equal(hasilKonflik?.code, "IDEMPOTENCY_CONFLICT");
+  assert.equal(fake.getSeatsLeft(), 1);
+  assert.equal(fake.getEnrollments().length, 1);
+});
